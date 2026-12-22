@@ -1,0 +1,60 @@
+/* Turbo Tumble Kart page layout: dark backdrop, bright HUD pills, one big canvas. */
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background: radial-gradient(1100px 640px at 50% -12%, #31457c, #10131f 70%);
+  color: #fff;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+#wrap {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 12px;
+}
+header { text-align: center; }
+h1 { margin: 0; font-size: clamp(26px, 4.4vw, 42px); letter-spacing: .4px; }
+h1 span { color: #ffd23f; }
+.tag { margin: 3px 0 0; opacity: .92; font-size: 15px; }
+#hud { display: flex; gap: 9px; flex-wrap: wrap; justify-content: center; font-weight: 800; }
+.pill {
+  background: #ffffff1f;
+  border: 1px solid #ffffff3d;
+  border-radius: 999px;
+  padding: 6px 15px;
+  min-width: 126px;
+  text-align: center;
+}
+#lap { background: #ffd23f; color: #2a1e00; border-color: #ffd23f; }
+canvas {
+  width: min(960px, 97vw);
+  aspect-ratio: 960 / 600;
+  max-height: 66vh;
+  background: #79c25f;
+  border: 4px solid #fff;
+  border-radius: 18px;
+  box-shadow: 0 18px 50px #000a;
+  touch-action: none;
+  cursor: pointer;
+}
+#msg { min-height: 27px; font-size: 19px; font-weight: 900; color: #ffe98a; text-align: center; }
+#buttons { display: flex; gap: 9px; flex-wrap: wrap; justify-content: center; }
+button {
+  background: #ffd23f;
+  color: #231a00;
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 22px;
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
+}
+button:hover { filter: brightness(1.08); }
+#useItem, #sound { background: #ffffff2b; color: #fff; border: 1px solid #ffffff66; }
+.controls { margin: 0; text-align: center; font-size: 14px; line-height: 1.55; opacity: .94; }
+#touch { display: none; gap: 8px; }
+#touch button { width: 62px; height: 52px; padding: 0; font-size: 21px; background: #ffffff2b; color: #fff; border: 1px solid #ffffff66; }
+@media (pointer: coarse) { #touch { display: flex; } }
