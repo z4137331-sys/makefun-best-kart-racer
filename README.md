@@ -1,40 +1,37 @@
-# Turbo Tumble Kart
+# Sunset Sprint Kart
 
 [![make.fun](https://make.fun/badge/best-kart-racer-game-20261222-1600.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600)
 [![rank](https://make.fun/badge/best-kart-racer-game-20261222-1600/z4137331-sys/makefun-best-kart-racer/rank.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600)
 [![reward](https://make.fun/badge/best-kart-racer-game-20261222-1600/z4137331-sys/makefun-best-kart-racer/reward.svg)](https://make.fun/bounty/best-kart-racer-game-20261222-1600)
 
-A tiny, complete kart racer that runs offline in a desktop browser from static files.
-Six karts on the grid, three laps, item crates on the racing line, banana peels, shields,
-drift boosts, a muddy infield shortcut, and a finish line you can cross first.
+A complete offline browser kart racer. You start last on a six-kart grid and
+fight through five laps of the Sunset Circuit against five AI rivals —
+Mango, Pico, Vela, Bram and Nox — who brake for bends, grab items and do
+not give up places for free.
 
-## Play it
+## How to play
 
-Open `game/index.html` in a desktop browser, or serve the folder:
+Open `game/index.html` in any browser. No build step, no network needed.
 
-```sh
-node serve.ts
-# then open http://localhost:8080
-```
+- **Drive:** WASD or arrow keys
+- **Drift:** hold Shift while turning, release to fire the drift boost
+- **Item:** Space — turbo rocket or banana peel from the floating crates
+- **Boost pads:** chevron strips on corner exits give a burst of speed
+- **Pause:** P · **Restart:** R
 
-- Drive: arrow keys or W A S D; hold the mouse on the track to steer toward the pointer
-- Drift: hold Shift through a bend, release into a boost
-- Item: Space (boost, banana peel or shield from the glowing crates)
-- Restart: R
+Grass slows you down; kerbs don't. The HUD tracks position, lap, time,
+held item and speed, and a minimap shows the whole pack. Finish the five
+laps to see the final standings board with everyone's times.
 
-Grass slows you right down; the mud shortcut across the infield is shorter but draggy,
-so it only pays off with a boost — a comeback route when you are behind. Lap counting
-follows the circuit spline, so cutting across the infield never fakes a lap.
+## Under the hood
 
-## Layout
-
-- `game/index.html` + `game/style.css` — page, HUD and controls
-- `game/track.js` — the circuit spline and all track drawing
-- `game/karts.js` — racers, driving physics, AI, drift, laps and standings
-- `game/items.js` — pickup crates, banana peels, shields and item effects
-- `game/main.js` — race state, input, HUD, countdown, finish and sound
-- `main.ts` — hands the game in: copies `game/` and `screenshots/` to the output
-  directory and writes `dossier.json` with `vendor/makefun-game.ts`
-- `screenshots/` — real renders of the game (grid, mid-race, boost, finish)
-
-No build step, no network requests, no dependencies. MIT licensed.
+- `game/track.js` — Catmull-Rom circuit spline, nearest-point and
+  arc-length queries, kerbs, checker start line, trees.
+- `game/karts.js` — arcade physics, AI racing line with rubber-banding,
+  drift charge, lap/progress tracking, kart rendering.
+- `game/items.js` — boost pads, item crates (trailing racers roll turbos
+  more often), banana peel hazards.
+- `game/main.js` — countdown/racing/finished state machine, keyboard
+  input, lead camera, sunset vignette, minimap, HUD, game loop.
+- `main.ts` — hand-in program that writes the entry dossier to
+  `/output/entry.txt`.
