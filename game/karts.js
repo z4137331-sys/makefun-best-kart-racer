@@ -1,237 +1,178 @@
-// karts.js — the six racers: grid placement, player/AI driving, drift boosts, lap logic.
-// A kart's race progress is its spline position plus whole laps, which is what standings,
-// the lap counter and the finish all read — cutting the infield cannot fake a lap.
+// karts.js — the six racers: arcade physics, AI drivers, drift boost, lap tracking.
+"use strict";
 
-import { ROAD_HALF, TRACK_H, TRACK_W, nearestOnTrack, surfaceAt, trackPoint } from './track.js';
+const Karts = (() => {
+  const RACERS = [
+    { name: "You",   color: "#ffd166", trim: "#b3541e", skill: 1.00, player: true },
+    { name: "Mango", color: "#ef476f", trim: "#8c1d40", skill: 0.985 },
+    { name: "Pico",  color: "#06d6a0", trim: "#046c52", skill: 0.965 },
+    { name: "Vela",  color: "#4cc9f0", trim: "#1d5f7a", skill: 0.95 },
+    { name: "Bram",  color: "#b388ff", trim: "#5e35b1", skill: 0.935 },
+    { name: "Nox",   color: "#f4f1de", trim: "#6b705c", skill: 0.92 },
+  ];
 
-export const RACERS = [
-  { name: 'You', color: '#ff4757', skill: 1 },
-  { name: 'Pip', color: '#2ed573', skill: 0.94 },
-  { name: 'Zoe', color: '#1e90ff', skill: 0.97 },
-  { name: 'Max', color: '#ffa502', skill: 0.92 },
-  { name: 'Ivy', color: '#eccc68', skill: 0.99 },
-  { name: 'Leo', color: '#a55eea', skill: 0.9 },
-];
+  const MAX_SPEED = 262;       // px/s on asphalt
+  const OFFROAD_MAX = 118;     // px/s on grass
+  const ACCEL = 215;
+  const BRAKE = 420;
+  const TURN = 2.6;            // rad/s at full lock
 
-export function makeKart(idx) {
-  // Two-by-three starting grid just behind the start/finish line.
-  const row = Math.floor(idx / 2);
-  const col = idx % 2;
-  const t = 0.966 - row * 0.021;
-  const [x, y] = trackPoint(t);
-  const [nx, ny] = trackPoint(t + 0.004);
-  const ang = Math.atan2(ny - y, nx - x);
-  const side = col === 0 ? -27 : 27;
-  return {
-    idx,
-    name: RACERS[idx].name,
-    color: RACERS[idx].color,
-    skill: RACERS[idx].skill,
-    ai: idx > 0,
-    x: x + Math.cos(ang + Math.PI / 2) * side,
-    y: y + Math.sin(ang + Math.PI / 2) * side,
-    angle: ang,
-    speed: 0,
-    lap: 1,
-    progress: t - 1, // negative until the line is crossed for lap 1
-    boost: 0,
-    spin: 0,
-    shield: false,
-    item: null,
-    driftCharge: 0,
-    lane: (idx - 2.5) * 11, // each rival prefers a slightly different racing line
-    finishTime: null,
-  };
-}
-
-function wrapDelta(a, b) {
-  let d = a - b;
-  while (d > 0.5) d -= 1;
-  while (d < -0.5) d += 1;
-  return d;
-}
-
-function aiControls(state, kart) {
-  const near = nearestOnTrack(kart.x, kart.y);
-  const aheadT = near.t + 0.02 + Math.abs(kart.speed) / 9000;
-  const [cx, cy] = trackPoint(aheadT);
-  const [nx, ny] = trackPoint(aheadT + 0.004);
-  const sideAng = Math.atan2(ny - cy, nx - cx) + Math.PI / 2;
-  // Aim at the racing line, but swerve around a peel that is right ahead.
-  let tx = cx + Math.cos(sideAng) * kart.lane;
-  let ty = cy + Math.sin(sideAng) * kart.lane;
-  for (const peel of state.peels) {
-    const d = Math.hypot(peel.x - kart.x, peel.y - kart.y);
-    if (d < 78) {
-      tx += (kart.x - peel.x) * 0.9;
-      ty += (kart.y - peel.y) * 0.9;
-    }
-  }
-  const want = Math.atan2(ty - kart.y, tx - kart.x);
-  let diff = want - kart.angle;
-  while (diff > Math.PI) diff -= 2 * Math.PI;
-  while (diff < -Math.PI) diff += 2 * Math.PI;
-  return {
-    throttle: Math.abs(diff) > 1.2 ? 0.2 : 1,
-    steer: Math.max(-1, Math.min(1, diff * 2.6)),
-    drift: Math.abs(diff) > 0.55 && kart.speed > 170,
-  };
-}
-
-export function updateKart(state, kart, dt, input, announce) {
-  const surface = surfaceAt(kart.x, kart.y);
-  let { throttle, steer, drift } = kart.ai ? aiControls(state, kart) : input;
-  if (state.countdown > 0) throttle = 0;
-  if (kart.finishTime !== null) { throttle = 0.35; steer = kart.ai ? steer : 0; }
-
-  if (kart.spin > 0) {
-    kart.spin -= dt;
-    kart.angle += dt * (Math.PI * 2 / 0.95); // one exact spin over the stun
-    kart.speed *= Math.pow(0.2, dt);
-    throttle = 0;
-  }
-  if (kart.boost > 0) kart.boost -= dt;
-
-  // Gentle rubber-banding keeps the pack together without deciding the race.
-  const leader = Math.max(...state.karts.map((k) => k.progress));
-  const catchUp = kart.ai ? Math.max(0, Math.min(0.09, (leader - kart.progress) * 0.35)) : 0;
-  const surfaceTop = surface.kind === 'road' ? 258 : surface.kind === 'mud' ? 168 : 112;
-  const top = surfaceTop * (kart.ai ? kart.skill + catchUp : 1) + (kart.boost > 0 ? 155 : 0);
-
-  if (throttle > 0) kart.speed += (surface.kind === 'road' ? 215 : 130) * throttle * dt;
-  else if (throttle < 0) kart.speed += 270 * throttle * dt;
-  else kart.speed *= Math.pow(surface.kind === 'road' ? 0.45 : 0.1, dt);
-  kart.speed = Math.max(-88, Math.min(top, kart.speed));
-
-  if (Math.abs(kart.speed) > 4 && kart.spin <= 0) {
-    const turn = (drift ? 3.5 : 2.4) * (0.55 + Math.min(1, Math.abs(kart.speed) / 195) * 0.65);
-    kart.angle += steer * turn * dt * Math.sign(kart.speed) * (drift ? 1.22 : 1);
-  }
-  // Drift with intent: hold a slide, release into a boost.
-  if (drift && steer !== 0 && Math.abs(kart.speed) > 125 && surface.kind === 'road') {
-    kart.driftCharge += dt;
-    if (kart.driftCharge > 0.8) {
-      kart.boost = Math.max(kart.boost, 0.6);
-      kart.driftCharge = 0;
-      if (!kart.ai) announce('💨 Drift boost!');
-      state.sfx('boost');
-    }
-  } else {
-    kart.driftCharge = Math.max(0, kart.driftCharge - dt * 2);
+  function makeKart(def, slot) {
+    // Grid: two columns behind the start line, player starts last for a comeback race.
+    const row = Math.floor(slot / 2), col = slot % 2;
+    const spot = Track.atLength(-46 - row * 52, col === 0 ? -28 : 28);
+    return {
+      def, name: def.name, isPlayer: !!def.player,
+      x: spot.x, y: spot.y, angle: spot.angle,
+      vx: 0, vy: 0, speed: 0,
+      progress: -46 - row * 52,   // unwrapped arc-length along the circuit
+      lastIndex: spot.index,
+      lap: 1, finished: false, finishTime: 0,
+      boost: 0, spin: 0, driftCharge: 0, drifting: false,
+      item: null, itemCooldown: 0,
+      aiOffset: (slot - 2.5) * 13,
+      aiWobble: Math.random() * Math.PI * 2,
+    };
   }
 
-  kart.x += Math.cos(kart.angle) * kart.speed * dt;
-  kart.y += Math.sin(kart.angle) * kart.speed * dt;
-  kart.x = Math.max(22, Math.min(TRACK_W - 22, kart.x));
-  kart.y = Math.max(22, Math.min(TRACK_H - 22, kart.y));
-
-  // Progress from the spline; a jump larger than the shortcut can explain is ignored,
-  // so teleporting across the infield never advances a lap.
-  const tNow = surface.near.t;
-  const delta = wrapDelta(tNow, ((kart.progress % 1) + 1) % 1);
-  if (Math.abs(delta) < 0.16) kart.progress += delta;
-  const lapNow = Math.floor(kart.progress) + 1;
-  if (lapNow > kart.lap) {
-    kart.lap = lapNow;
-    if (kart.lap > state.laps && kart.finishTime === null) {
-      kart.finishTime = state.elapsed;
-      if (!kart.ai) state.playerFinished = true;
-      announce('🏁 ' + kart.name + ' crossed the finish!');
-      state.sfx('finish');
-    } else if (!kart.ai && kart.lap <= state.laps) {
-      announce(kart.lap === state.laps ? '🔔 Final lap — go, go, go!' : 'Lap ' + kart.lap + ' of ' + state.laps);
-      state.sfx('lap');
-    }
+  function angleDiff(a, b) {
+    let d = a - b;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
   }
-}
 
-export function collideKarts(state) {
-  const karts = state.karts;
-  for (let i = 0; i < karts.length; i++) {
-    for (let j = i + 1; j < karts.length; j++) {
-      const a = karts[i];
-      const b = karts[j];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const d = Math.hypot(dx, dy);
-      if (d > 0 && d < 35) {
-        const push = (35 - d) / 2;
-        const nx = dx / d;
-        const ny = dy / d;
-        a.x -= nx * push; a.y -= ny * push;
-        b.x += nx * push; b.y += ny * push;
-        const s = a.speed;
-        a.speed = b.speed * 0.92;
-        b.speed = s * 0.92;
+  // input: {throttle:-1..1, steer:-1..1, drift:bool}
+  function drive(kart, input, dt, race) {
+    if (kart.spin > 0) {
+      kart.spin -= dt;
+      kart.angle += dt * 11;
+      kart.speed *= Math.max(0, 1 - dt * 3.2);
+    } else {
+      const near = Track.nearest(kart.x, kart.y, kart.lastIndex);
+      const offroad = near.dist > Track.ROAD_HALF - 6;
+      let top = offroad ? OFFROAD_MAX : MAX_SPEED;
+      if (kart.boost > 0) { kart.boost -= dt; top += 190; }
+
+      if (input.throttle > 0) kart.speed += ACCEL * input.throttle * dt;
+      else if (input.throttle < 0) kart.speed += (kart.speed > 8 ? -BRAKE : -ACCEL * 0.55) * dt;
+      else kart.speed -= kart.speed * 0.55 * dt;                    // rolling drag
+      kart.speed -= kart.speed * Math.abs(kart.speed) / 26000 * dt; // aero drag
+      kart.speed = Math.max(-110, Math.min(top + (kart.boost > 0 ? 60 : 0), kart.speed));
+      if (offroad && kart.speed > OFFROAD_MAX) kart.speed = Math.max(OFFROAD_MAX, kart.speed - 300 * dt);
+
+      // Steering bites harder at speed; drifting trades grip for a chargeable boost.
+      const grip = Math.min(1, Math.abs(kart.speed) / 130);
+      kart.drifting = input.drift && Math.abs(input.steer) > 0.1 && kart.speed > 170;
+      const turnRate = TURN * (kart.drifting ? 1.45 : 1) * grip * Math.sign(kart.speed || 1);
+      kart.angle += input.steer * turnRate * dt;
+      if (kart.drifting) kart.driftCharge = Math.min(1.4, kart.driftCharge + dt);
+      else if (kart.driftCharge > 0) {
+        if (kart.driftCharge > 0.45) kart.boost = Math.max(kart.boost, 0.55 + kart.driftCharge * 0.5);
+        kart.driftCharge = 0;
       }
     }
-  }
-}
 
-export function standings(state) {
-  return [...state.karts].sort((a, b) => {
-    if (a.finishTime !== null && b.finishTime !== null) return a.finishTime - b.finishTime;
-    if (a.finishTime !== null) return -1;
-    if (b.finishTime !== null) return 1;
-    return b.progress - a.progress;
-  });
-}
+    kart.vx = Math.cos(kart.angle) * kart.speed;
+    kart.vy = Math.sin(kart.angle) * kart.speed;
+    kart.x += kart.vx * dt;
+    kart.y += kart.vy * dt;
+    kart.x = Math.max(24, Math.min(1576, kart.x));
+    kart.y = Math.max(24, Math.min(976, kart.y));
 
-export function drawKart(ctx, kart) {
-  ctx.save();
-  ctx.translate(kart.x, kart.y);
-  // Soft shadow first, so karts read against asphalt and grass alike.
-  ctx.fillStyle = '#00000038';
-  ctx.beginPath(); ctx.ellipse(3, 13, 24, 9, 0, 0, 7); ctx.fill();
-  ctx.rotate(kart.angle);
-  if (kart.boost > 0) {
-    ctx.fillStyle = '#ffb703';
-    ctx.beginPath();
-    ctx.moveTo(-22, 0);
-    ctx.lineTo(-46 - Math.random() * 18, -9);
-    ctx.lineTo(-46 - Math.random() * 18, 9);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = '#ff6d00';
-    ctx.beginPath();
-    ctx.moveTo(-22, 0); ctx.lineTo(-36 - Math.random() * 10, -5); ctx.lineTo(-36 - Math.random() * 10, 5);
-    ctx.closePath(); ctx.fill();
+    // Unwrapped progress: arc-length delta between nearest samples, wrap-aware.
+    const near = Track.nearest(kart.x, kart.y, kart.lastIndex);
+    let delta = near.point.len - Track.pts[kart.lastIndex].len;
+    if (delta > Track.totalLen / 2) delta -= Track.totalLen;
+    if (delta < -Track.totalLen / 2) delta += Track.totalLen;
+    kart.lastIndex = near.index;
+    kart.progress += delta;
+    kart.lap = Math.max(1, Math.min(race.laps, Math.floor(kart.progress / Track.totalLen) + 1));
+    if (!kart.finished && kart.progress >= race.laps * Track.totalLen) {
+      kart.finished = true;
+      kart.finishTime = race.time;
+    }
+    if (kart.itemCooldown > 0) kart.itemCooldown -= dt;
   }
-  if (kart.driftCharge > 0.25) {
-    ctx.fillStyle = '#ffffffcc';
-    for (const wy of [-15, 12]) {
-      ctx.beginPath(); ctx.arc(-18, wy, 5 + Math.random() * 4, 0, 7); ctx.fill();
+
+  // AI: chase a point ahead on the racing line, ease off for sharp bends,
+  // gentle rubber-banding keeps the pack honest but beatable.
+  function aiInput(kart, dt, race, playerProgress) {
+    const lookAhead = 90 + Math.abs(kart.speed) * 0.55;
+    kart.aiWobble += dt * 0.7;
+    const lane = kart.aiOffset + Math.sin(kart.aiWobble) * 16;
+    const target = Track.atLength(kart.progress + lookAhead, lane);
+    const want = Math.atan2(target.y - kart.y, target.x - kart.x);
+    const diff = angleDiff(want, kart.angle);
+    const steer = Math.max(-1, Math.min(1, diff * 2.4));
+
+    const ahead = Track.atLength(kart.progress + lookAhead * 1.7, lane);
+    const bend = Math.abs(angleDiff(ahead.angle, target.angle));
+    let throttle = bend > 0.85 ? 0.25 : bend > 0.5 ? 0.62 : 1;
+    throttle *= kart.def.skill;
+
+    const gap = playerProgress - kart.progress;
+    if (gap > 700) throttle *= 1.07;        // catch-up
+    else if (gap < -700) throttle *= 0.94;  // ease off when far ahead
+    if (kart.finished) throttle = 0.35;
+    return { throttle, steer, drift: bend > 0.6 && kart.speed > 185 };
+  }
+
+  function drawKart(ctx, kart, time) {
+    ctx.save();
+    ctx.translate(kart.x, kart.y);
+    // Soft shadow.
+    ctx.fillStyle = "rgba(0,0,0,0.3)";
+    ctx.beginPath(); ctx.ellipse(3, 6, 20, 11, kart.angle, 0, 7); ctx.fill();
+    ctx.rotate(kart.angle);
+
+    if (kart.boost > 0) {  // exhaust flame
+      const flick = 16 + Math.sin(time * 40 + kart.x) * 6;
+      const grad = ctx.createLinearGradient(-16, 0, -16 - flick - 16, 0);
+      grad.addColorStop(0, "rgba(255,220,120,0.95)");
+      grad.addColorStop(0.5, "rgba(255,120,40,0.8)");
+      grad.addColorStop(1, "rgba(255,60,20,0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(-15, -6); ctx.lineTo(-16 - flick - 16, 0); ctx.lineTo(-15, 6);
+      ctx.closePath(); ctx.fill();
+    }
+    if (kart.drifting) {   // tyre smoke
+      ctx.fillStyle = "rgba(240,240,240,0.35)";
+      ctx.beginPath(); ctx.arc(-14, -10, 7, 0, 7); ctx.arc(-14, 10, 7, 0, 7); ctx.fill();
+    }
+
+    // Wheels.
+    ctx.fillStyle = "#191919";
+    for (const [wx, wy] of [[11, -13], [11, 9], [-13, -13], [-13, 9]]) {
+      ctx.fillRect(wx, wy, 10, 6);
+    }
+    // Body: rounded nose, side pods, seat and driver helmet.
+    ctx.fillStyle = kart.def.color;
+    ctx.beginPath();
+    ctx.moveTo(20, 0); ctx.quadraticCurveTo(18, -11, 4, -11);
+    ctx.lineTo(-15, -11); ctx.quadraticCurveTo(-19, 0, -15, 11);
+    ctx.lineTo(4, 11); ctx.quadraticCurveTo(18, 11, 20, 0);
+    ctx.fill();
+    ctx.fillStyle = kart.def.trim;
+    ctx.fillRect(-17, -13, 7, 26);                       // rear wing
+    ctx.beginPath(); ctx.ellipse(-3, 0, 9, 7.5, 0, 0, 7); ctx.fill();  // seat
+    ctx.fillStyle = "#fff7e8";
+    ctx.beginPath(); ctx.arc(-2, 0, 6.4, 0, 7); ctx.fill();            // helmet
+    ctx.fillStyle = kart.def.trim;
+    ctx.beginPath(); ctx.arc(0.5, 0, 5.2, -0.9, 0.9); ctx.fill();      // visor
+    ctx.restore();
+
+    if (kart.isPlayer) {  // marker so you never lose yourself in the pack
+      ctx.save();
+      ctx.translate(kart.x, kart.y - 34 + Math.sin(time * 5) * 3);
+      ctx.fillStyle = "#ffd166";
+      ctx.beginPath();
+      ctx.moveTo(0, 9); ctx.lineTo(-8, -4); ctx.lineTo(8, -4);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
     }
   }
-  ctx.fillStyle = '#151515';
-  for (const [wx, wy] of [[13, -16], [13, 9], [-17, -16], [-17, 9]]) ctx.fillRect(wx, wy, 14, 7);
-  ctx.fillStyle = kart.color;
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.roundRect(-22, -15, 46, 30, 10); ctx.fill(); ctx.stroke();
-  // Nose stripe and seat make the driving direction obvious at a glance.
-  ctx.fillStyle = '#ffffffdd';
-  ctx.beginPath(); ctx.roundRect(9, -11, 13, 22, 5); ctx.fill();
-  ctx.fillStyle = '#22252e';
-  ctx.beginPath(); ctx.roundRect(-11, -10, 17, 20, 6); ctx.fill();
-  ctx.fillStyle = kart.ai ? '#f1fa8c' : '#ffffff';
-  ctx.beginPath(); ctx.arc(-2, 0, 8.5, 0, 7); ctx.fill();
-  ctx.fillStyle = kart.color;
-  ctx.fillRect(-10, -8.5, 16, 5);
-  ctx.restore();
 
-  if (kart.shield) {
-    ctx.strokeStyle = '#6ee7ff';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([7, 6]);
-    ctx.beginPath(); ctx.arc(kart.x, kart.y, 31, 0, 7); ctx.stroke();
-    ctx.setLineDash([]);
-  }
-  ctx.font = 'bold 12px system-ui';
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#000000aa';
-  ctx.fillText(kart.name, kart.x + 1, kart.y - 22);
-  ctx.fillStyle = kart.ai ? '#fff' : '#ffd23f';
-  ctx.fillText(kart.name, kart.x, kart.y - 23);
-}
-
-export { ROAD_HALF };
+  return { RACERS, makeKart, drive, aiInput, drawKart, angleDiff };
+})();

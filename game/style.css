@@ -1,60 +1,88 @@
-/* Turbo Tumble Kart page layout: dark backdrop, bright HUD pills, one big canvas. */
+/* Sunset Sprint Kart — page shell: deep dusk backdrop, floating HUD pills. */
 * { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; }
+
 body {
-  background: radial-gradient(1100px 640px at 50% -12%, #31457c, #10131f 70%);
-  color: #fff;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-}
-#wrap {
+  margin: 0;
   min-height: 100vh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(1200px 700px at 50% 20%, #3b2a5e 0%, #191126 55%, #0d0918 100%);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: #fff7e8;
+}
+
+#stage {
+  position: relative;
+  width: min(98vw, 980px);
+  padding: 10px;
+}
+
+canvas#game {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  border: 3px solid rgba(255, 190, 110, 0.55);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  background: #2e7d46;
+}
+
+#hud {
+  position: absolute;
+  top: 22px;
+  left: 22px;
+  right: 22px;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  padding: 12px;
+  gap: 8px;
+  flex-wrap: wrap;
+  pointer-events: none;
 }
-header { text-align: center; }
-h1 { margin: 0; font-size: clamp(26px, 4.4vw, 42px); letter-spacing: .4px; }
-h1 span { color: #ffd23f; }
-.tag { margin: 3px 0 0; opacity: .92; font-size: 15px; }
-#hud { display: flex; gap: 9px; flex-wrap: wrap; justify-content: center; font-weight: 800; }
+
 .pill {
-  background: #ffffff1f;
-  border: 1px solid #ffffff3d;
+  background: rgba(16, 10, 32, 0.72);
+  border: 1px solid rgba(255, 205, 140, 0.5);
   border-radius: 999px;
-  padding: 6px 15px;
-  min-width: 126px;
-  text-align: center;
+  padding: 5px 14px;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.02em;
 }
-#lap { background: #ffd23f; color: #2a1e00; border-color: #ffd23f; }
-canvas {
-  width: min(960px, 97vw);
-  aspect-ratio: 960 / 600;
-  max-height: 66vh;
-  background: #79c25f;
-  border: 4px solid #fff;
-  border-radius: 18px;
-  box-shadow: 0 18px 50px #000a;
-  touch-action: none;
-  cursor: pointer;
-}
-#msg { min-height: 27px; font-size: 19px; font-weight: 900; color: #ffe98a; text-align: center; }
-#buttons { display: flex; gap: 9px; flex-wrap: wrap; justify-content: center; }
-button {
-  background: #ffd23f;
-  color: #231a00;
-  border: 0;
-  border-radius: 999px;
-  padding: 10px 22px;
-  font-size: 16px;
+
+#hud-position { font-size: 20px; color: #ffd166; }
+
+#banner {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: clamp(40px, 9vw, 92px);
   font-weight: 900;
-  cursor: pointer;
+  color: #ffe9b8;
+  text-shadow: 0 4px 0 #b3541e, 0 10px 30px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
 }
-button:hover { filter: brightness(1.08); }
-#useItem, #sound { background: #ffffff2b; color: #fff; border: 1px solid #ffffff66; }
-.controls { margin: 0; text-align: center; font-size: 14px; line-height: 1.55; opacity: .94; }
-#touch { display: none; gap: 8px; }
-#touch button { width: 62px; height: 52px; padding: 0; font-size: 21px; background: #ffffff2b; color: #fff; border: 1px solid #ffffff66; }
-@media (pointer: coarse) { #touch { display: flex; } }
+
+#standings {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(18, 11, 36, 0.92);
+  border: 2px solid rgba(255, 205, 140, 0.65);
+  border-radius: 16px;
+  padding: 20px 34px;
+  min-width: 300px;
+  text-align: left;
+}
+
+#standings h2 { margin: 0 0 12px; text-align: center; color: #ffd166; }
+#standings ol { margin: 0; padding-left: 26px; line-height: 1.7; font-size: 17px; }
+#standings .me { color: #7bf1a8; font-weight: 800; }
+#standings p { text-align: center; margin: 14px 0 0; opacity: 0.85; }
+
+#help {
+  text-align: center;
+  padding: 10px 4px 2px;
+  font-size: 14px;
+  opacity: 0.85;
+}
